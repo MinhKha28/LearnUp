@@ -2,6 +2,7 @@ package com.learnup.notification.enrollment;
 
 import com.learnup.notification.config.EnrollmentEventsProperties;
 import com.learnup.notification.entity.DeliveryChannel;
+import com.learnup.notification.entity.DeliveryStatus;
 import com.learnup.notification.entity.EnrollmentEventDelivery;
 import com.learnup.notification.repository.EnrollmentEventDeliveryRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -10,6 +11,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -57,10 +60,13 @@ public class JpaDeliveryLedger implements DeliveryLedger {
             // The row is locked until this transaction ends: a second handler waits here and then sees the state the
             // first one left, so only one of them finds it claimable.
             EnrollmentEventDelivery stored = repository.lockById(delivery.getId()).orElse(null);
-            if (stored == null || !stored.claimableAt(now, properties.getClaimLease())) {
+            if (stored == null || stored.getStatus().isFinal()) {
                 return false;
             }
-            stored.claimed(now);
+            if (!stored.claimableAt(now, properties.getClaimLease())) {
+                throw new DeliveryClaimBusyException();
+            }
+            stored.claimed(now.truncatedTo(ChronoUnit.MICROS));
             repository.saveAndFlush(stored);
             delivery.refreshFrom(stored);
             return true;
@@ -69,7 +75,24 @@ public class JpaDeliveryLedger implements DeliveryLedger {
     }
 
     @Override
-    public void record(EnrollmentEventDelivery delivery) {
-        repository.saveAndFlush(delivery);
+    public void requireOwned(Claim claim) {
+        transaction.executeWithoutResult(status -> {
+            EnrollmentEventDelivery row = repository.lockById(claim.id()).orElse(null);
+            if (row == null || row.getStatus() != DeliveryStatus.PROCESSING
+                    || row.getAttempts() != claim.attempts()
+                    || !Objects.equals(row.getClaimedAt(), claim.claimedAt())) {
+                throw new DependencyUnavailableException("DELIVERY_CLAIM_LOST");
+            }
+        });
+    }
+
+    @Override
+    public boolean finish(Claim claim, DeliveryStatus status, String code, Instant now) {
+        if (status != DeliveryStatus.SENT && status != DeliveryStatus.SKIPPED && status != DeliveryStatus.FAILED) {
+            throw new IllegalArgumentException("Invalid delivery completion status");
+        }
+        return Boolean.TRUE.equals(transaction.execute(transactionStatus -> repository.finishIfOwned(
+                claim.id(), claim.attempts(), claim.claimedAt(), status.name(), code,
+                status == DeliveryStatus.SENT ? now : null, now) == 1));
     }
 }

@@ -2,6 +2,7 @@ package com.learnup.notification.enrollment;
 
 import com.learnup.notification.entity.DeliveryChannel;
 import com.learnup.notification.entity.EnrollmentEventDelivery;
+import com.learnup.notification.entity.DeliveryStatus;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -27,11 +28,21 @@ public interface DeliveryLedger {
 
     /**
      * Takes the row for the caller before anything is sent. True: the caller owns it (status PROCESSING, one more
-     * attempt) and must leave it SENT, SKIPPED or FAILED. False: another handler holds it, or it is already final; the
-     * caller sends nothing. A claim older than the lease is taken over, so a handler that died does not block the row.
+     * attempt) and must leave it SENT, SKIPPED or FAILED through the owner-checked API. False means final or absent;
+     * a live foreign owner throws DeliveryClaimBusyException. A claim older than the lease can be taken over.
      */
     boolean claim(EnrollmentEventDelivery delivery, Instant now);
 
-    /** Stores the new state of a row. */
-    void record(EnrollmentEventDelivery delivery);
+    /** Immutable ownership token; capture before changing any delivery state. */
+    record Claim(UUID id, int attempts, Instant claimedAt) {
+        static Claim of(EnrollmentEventDelivery row) {
+            return new Claim(row.getId(), row.getAttempts(), row.getClaimedAt());
+        }
+    }
+
+    /** Checks ownership before an external send. A lost claim is retryable. */
+    void requireOwned(Claim claim);
+
+    /** Only the matching PROCESSING owner may write. False means the claim was lost. */
+    boolean finish(Claim claim, DeliveryStatus status, String code, Instant now);
 }

@@ -47,7 +47,7 @@ class MissingDeadLetterTopicTest {
             handler = (CommonErrorHandler) ReflectionTestUtils.getField(factory, "commonErrorHandler");
         } else {
             properties.setRetryAttempts(1);
-            handler = new EnrollmentEventsKafkaConfig().enrollmentEventsErrorHandler(template, properties);
+            handler = new EnrollmentEventsKafkaConfig().enrollmentEventsErrorHandler(template, properties, new org.springframework.kafka.listener.DefaultBackOffHandler());
         }
         var consumer = mock(Consumer.class);
         var container = mock(MessageListenerContainer.class);

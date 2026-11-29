@@ -3,6 +3,10 @@ package com.learnup.notification.enrollment;
 import com.learnup.notification.client.RecipientDirectory;
 import com.learnup.notification.dto.CreateNotificationRequest;
 import com.learnup.notification.repository.EnrollmentEventDeliveryRepository;
+import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.clients.admin.OffsetSpec;
+import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,17 +14,20 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.EmbeddedKafkaZKBroker;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import java.net.ServerSocket;
 import java.time.Duration;
-import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
@@ -41,15 +48,7 @@ import static org.mockito.Mockito.when;
 @ActiveProfiles("test")
 @DirtiesContext
 class SubmissionFinalizedKafkaRecoveryTest {
-    private static final int PORT = unusedPort();
-
-    private static int unusedPort() {
-        try (var socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        } catch (java.io.IOException failure) {
-            throw new IllegalStateException("TEST_PORT_UNAVAILABLE");
-        }
-    }
+    private static final int PORT = LateBrokerPort.availablePort();
 
     @DynamicPropertySource static void brokerAddress(DynamicPropertyRegistry registry) {
         registry.add("spring.kafka.bootstrap-servers", () -> "127.0.0.1:" + PORT);
@@ -58,9 +57,11 @@ class SubmissionFinalizedKafkaRecoveryTest {
     @Autowired TestRestTemplate http;
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired EnrollmentEventDeliveryRepository deliveries;
+    @Autowired KafkaListenerEndpointRegistry registry;
+    @Autowired ThreadPoolTaskScheduler taskScheduler;
     @MockBean RecipientDirectory recipients;
 
-    @Test void apiStartsWithoutKafkaAndConsumerRecoversWhenBrokerAppears() throws Exception {
+    @Test void apiStartsWithoutKafkaAndConsumerRecoversWhenBrokerAppears() throws Throwable {
         when(recipients.find(any(), any())).thenReturn(Optional.empty());
         var event = SubmissionFinalizedEventParserTest.event();
         var headers = new HttpHeaders();
@@ -71,16 +72,77 @@ class SubmissionFinalizedKafkaRecoveryTest {
         assertThat(response.getStatusCode().value()).isEqualTo(201);
         var broker = new EmbeddedKafkaZKBroker(1, false, 1, "test.submission-recovery", "test.submission-recovery.DLT");
         broker.kafkaPorts(PORT);
+        boolean brokerStarted = false;
+        Throwable primaryFailure = null;
         try {
             broker.brokerProperty("auto.create.topics.enable", "false");
             broker.afterPropertiesSet();
+            brokerStarted = true;
             kafka.send("test.submission-recovery", event.learnerId().toString(),
                     SubmissionFinalizedEventParserTest.envelope(event).toString()).get(15, TimeUnit.SECONDS);
             await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
                     assertThat(deliveries.findByEventId(event.eventId())).hasSize(2).allSatisfy(row ->
                             assertThat(row.getStatus().isFinal()).isTrue()));
+        } catch (Throwable failure) {
+            primaryFailure = failure;
+            throw failure;
         } finally {
-            broker.destroy();
+            Throwable teardownFailure = null;
+            try {
+                if (brokerStarted) {
+                    stopListenerAndAssertCommittedOffsets();
+                }
+            } catch (Throwable failure) {
+                teardownFailure = failure;
+            }
+            try {
+                broker.destroy();
+            } catch (Throwable failure) {
+                if (teardownFailure == null) {
+                    teardownFailure = failure;
+                } else {
+                    teardownFailure.addSuppressed(failure);
+                }
+            }
+            if (teardownFailure != null) {
+                if (primaryFailure != null) {
+                    primaryFailure.addSuppressed(teardownFailure);
+                } else {
+                    throw teardownFailure;
+                }
+            }
+        }
+    }
+
+    private void stopListenerAndAssertCommittedOffsets() throws Exception {
+        // Finish any in-flight starter invocation and cancel future invocations before stopping.
+        var scheduler = taskScheduler.getScheduledThreadPoolExecutor();
+        scheduler.shutdown();
+        assertThat(scheduler.awaitTermination(20, TimeUnit.SECONDS))
+                .as("scheduled starter has terminated before listener stop").isTrue();
+
+        var listener = registry.getListenerContainer(SubmissionFinalizedEventListener.LISTENER_ID);
+        assertThat(listener).isNotNull();
+        var stopped = new CountDownLatch(1);
+        listener.stop(stopped::countDown);
+        assertThat(stopped.await(20, TimeUnit.SECONDS))
+                .as("listener stop callback completed while the broker is available").isTrue();
+        assertThat(listener.isRunning()).isFalse();
+
+        var partition = new TopicPartition("test.submission-recovery", 0);
+        try (var admin = AdminClient.create(Map.of(
+                AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, "127.0.0.1:" + PORT,
+                AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, 10000,
+                AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, 10000))) {
+            var endOffset = admin.listOffsets(Map.of(partition, OffsetSpec.latest()))
+                    .partitionResult(partition).get(10, TimeUnit.SECONDS).offset();
+            assertThat(endOffset).as("test record exists in the single-partition topic").isEqualTo(1);
+            var committed = admin.listConsumerGroupOffsets("submission-finalized-recovery")
+                    .partitionsToOffsetAndMetadata().get(10, TimeUnit.SECONDS);
+            assertThat(committed).containsKey(partition);
+            assertThat(committed.get(partition).offset())
+                    .as("stopped listener committed through the topic end before broker teardown")
+                    .isEqualTo(endOffset);
         }
     }
 }

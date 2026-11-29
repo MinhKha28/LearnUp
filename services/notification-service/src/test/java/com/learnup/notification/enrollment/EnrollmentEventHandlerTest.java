@@ -79,8 +79,24 @@ class EnrollmentEventHandlerTest {
         }
 
         @Override
-        public void record(EnrollmentEventDelivery delivery) {
-            // rows are mutable objects held here: nothing to store
+        public void requireOwned(DeliveryLedger.Claim claim) {
+            EnrollmentEventDelivery row = rows.values().stream().filter(value -> value.getId().equals(claim.id()))
+                    .findFirst().orElseThrow();
+            if (row.getStatus() != DeliveryStatus.PROCESSING || row.getAttempts() != claim.attempts()
+                    || !java.util.Objects.equals(row.getClaimedAt(), claim.claimedAt())) {
+                throw new DependencyUnavailableException("DELIVERY_CLAIM_LOST");
+            }
+        }
+
+        @Override
+        public boolean finish(DeliveryLedger.Claim claim, DeliveryStatus status, String code, Instant now) {
+            requireOwned(claim);
+            EnrollmentEventDelivery row = rows.values().stream().filter(value -> value.getId().equals(claim.id()))
+                    .findFirst().orElseThrow();
+            if (status == DeliveryStatus.SENT) row.markSent(now);
+            else if (status == DeliveryStatus.SKIPPED) row.markSkipped(code, now);
+            else row.markFailed(code, now);
+            return true;
         }
 
         EnrollmentEventDelivery row(EnrollmentEvent event, DeliveryChannel channel) {

@@ -165,7 +165,7 @@ class EnrollmentEventHandlerIntegrationTest {
 
         assertThat(ledger.claim(mine, start)).isTrue();
         assertThat(mine.getStatus()).isEqualTo(DeliveryStatus.PROCESSING);
-        assertThat(ledger.claim(theirs, start.plusSeconds(60))).isFalse();
+        assertThatThrownBy(() -> ledger.claim(theirs, start.plusSeconds(60))).isInstanceOf(DeliveryClaimBusyException.class);
         assertThat(theirs.getStatus()).isEqualTo(DeliveryStatus.PENDING);
 
         // The default lease is 2 minutes: after it the other handler takes the row over.
@@ -184,11 +184,11 @@ class EnrollmentEventHandlerIntegrationTest {
         EnrollmentEventDelivery row = ledger.open(event, learner, DeliveryChannel.IN_APP, start);
         assertThat(ledger.claim(row, start)).isTrue();
         row.markFailed("IN_APP_FAILED", start.plusSeconds(1));
-        ledger.record(row);
+        deliveries.saveAndFlush(row);
 
         assertThat(ledger.claim(row, start.plusSeconds(2))).isTrue();
         row.markSent(start.plusSeconds(3));
-        ledger.record(row);
+        deliveries.saveAndFlush(row);
 
         EnrollmentEventDelivery stale = ledger.open(event, learner, DeliveryChannel.IN_APP, start);
         stale.refreshFrom(new EnrollmentEventDelivery(event.eventId(), "EnrollmentAssigned", event.organizationId(),
@@ -269,7 +269,11 @@ class EnrollmentEventHandlerIntegrationTest {
         try {
             List<Future<?>> runs = List.of(pool.submit(() -> handler.handle(event)), pool.submit(() -> handler.handle(event)));
             for (Future<?> run : runs) {
-                run.get(30, TimeUnit.SECONDS);
+                try {
+                    run.get(30, TimeUnit.SECONDS);
+                } catch (java.util.concurrent.ExecutionException conflict) {
+                    assertThat(conflict.getCause()).isInstanceOf(DeliveryClaimBusyException.class);
+                }
             }
         } finally {
             pool.shutdownNow();

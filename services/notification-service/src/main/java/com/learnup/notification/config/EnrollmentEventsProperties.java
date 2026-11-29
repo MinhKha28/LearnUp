@@ -33,7 +33,8 @@ public class EnrollmentEventsProperties {
 
     /**
      * How long a handler may hold a delivery (status PROCESSING) before another one may take it over. It must be longer
-     * than the slowest handling of one event (the calls to tenant and course, the e-mail) and than the retry pauses.
+     * than the slowest handling of one event (the calls to tenant and course, the e-mail). Claim-busy retries pause
+     * for this lease plus the initial retry delay; ordinary dependency failures retain their own shorter back-off.
      */
     private Duration claimLease = Duration.ofMinutes(2);
 
