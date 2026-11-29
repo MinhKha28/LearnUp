@@ -18,7 +18,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.stream.Stream;
+import java.util.ArrayList;
 
 /**
  * What the service does with a {@code PeerReviewAssigned} event: tells the reviewer in the app and by e-mail, once.
@@ -63,15 +63,13 @@ public class PeerReviewAssignedHandler {
         Instant now = clock.instant();
         EnrollmentEventDelivery inApp = open(event, DeliveryChannel.IN_APP, now);
         EnrollmentEventDelivery email = open(event, DeliveryChannel.EMAIL, now);
-        List<EnrollmentEventDelivery> owned = Stream.of(inApp, email)
-                .filter(row -> !row.getStatus().isFinal())
-                .filter(row -> ledger.claim(row, now))
-                .toList();
-        if (owned.isEmpty()) {
-            log.info("event=peer_review_assigned_ignored reason=ALREADY_HANDLED_OR_CLAIMED event_id={}", event.eventId());
-            return;
-        }
+        List<EnrollmentEventDelivery> owned = new ArrayList<>();
         try {
+            // Acquisition is covered by finally: the second claim can conflict after the first succeeds.
+            for (EnrollmentEventDelivery row : List.of(inApp, email)) {
+                if (ledger.claim(row, now)) owned.add(row);
+            }
+            if (owned.isEmpty()) return;
             deliver(event, now, owned, owned.contains(inApp) ? inApp : null, owned.contains(email) ? email : null);
         } finally {
             channels.releaseUnfinished(owned);
