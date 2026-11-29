@@ -19,7 +19,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.stream.Stream;
+import java.util.ArrayList;
 
 /**
  * What the service does with one enrollment event: tells the Learner in the app and by e-mail, once.
@@ -32,7 +32,7 @@ import java.util.stream.Stream;
  * <p>
  * Before anything is looked up or sent, the handler claims each open row ({@link DeliveryLedger#claim}: the row is
  * locked, checked and set to PROCESSING in one transaction). Only the handler that wins a row works on it; a second handler on the same event (two
- * consumers during a rebalance, or one evicted while it still runs) finds the row held and sends nothing. A claim that
+ * consumers during a rebalance, or one evicted while it still runs) retries when it finds a live foreign owner. A claim that
  * is older than the lease is taken over, so a handler that died does not block the event for ever.
  * <p>
  * The in-app notice and the mark SENT of its row are written in one transaction, so it cannot be written twice. An
@@ -82,15 +82,13 @@ public class EnrollmentEventHandler {
         Instant now = clock.instant();
         EnrollmentEventDelivery inApp = ledger.open(event, event.learnerId(), DeliveryChannel.IN_APP, now);
         EnrollmentEventDelivery email = ledger.open(event, event.learnerId(), DeliveryChannel.EMAIL, now);
-        List<EnrollmentEventDelivery> owned = Stream.of(inApp, email)
-                .filter(row -> !row.getStatus().isFinal())
-                .filter(row -> ledger.claim(row, now))
-                .toList();
-        if (owned.isEmpty()) {
-            log.info("event=enrollment_event_ignored reason=ALREADY_HANDLED_OR_CLAIMED event_id={} type={}", event.eventId(), event.type());
-            return;
-        }
+        List<EnrollmentEventDelivery> owned = new ArrayList<>();
         try {
+            // Acquisition is covered by finally: the second claim can conflict after the first succeeds.
+            for (EnrollmentEventDelivery row : List.of(inApp, email)) {
+                if (ledger.claim(row, now)) owned.add(row);
+            }
+            if (owned.isEmpty()) return;
             deliver(event, now, owned, owned.contains(inApp) ? inApp : null, owned.contains(email) ? email : null);
         } finally {
             channels.releaseUnfinished(owned);
