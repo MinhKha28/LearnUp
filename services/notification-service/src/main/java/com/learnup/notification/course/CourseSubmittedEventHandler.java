@@ -63,6 +63,9 @@ public class CourseSubmittedEventHandler {
                             event.organizationId(), organizer.id(), "Khóa học đang chờ phê duyệt",
                             "Khóa học «" + event.courseName() + "» đã được gửi để phê duyệt.",
                             "COURSE_APPROVAL", "IN_APP", metadata)));
+                } else if (!organizer.hasEmail()) {
+                    log.info("event=course_submission_email_skipped reason=NO_EMAIL event_id={}", event.eventId());
+                    ledger.skipped(claim);
                 } else {
                     ledger.requireOwned(claim);
                     EmailLogResponse result = emails.sendEmail(new SendEmailRequest(
@@ -95,9 +98,7 @@ public class CourseSubmittedEventHandler {
                     .header(HeaderConstants.X_ORGANIZATION_ID, organizationId.toString())
                     .retrieve()
                     .body(OrganizerEnvelope.class);
-            if (response == null || response.data() == null ||
-                    response.data().id() == null ||
-                    response.data().email() == null || response.data().email().isBlank()) {
+            if (response == null || response.data() == null || response.data().id() == null) {
                 throw new DependencyUnavailableException("ORGANIZER_UNAVAILABLE");
             }
             return response.data();
@@ -123,5 +124,10 @@ public class CourseSubmittedEventHandler {
     public record OrganizerEnvelope(Organizer data) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Organizer(UUID id, String email) {}
+    public record Organizer(UUID id, String email) {
+        /** Without an address only the e-mail is skipped; the in-app notice is still delivered. */
+        boolean hasEmail() {
+            return email != null && !email.isBlank();
+        }
+    }
 }
