@@ -1,6 +1,5 @@
 package com.learnup.notification.enrollment;
 
-import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -41,7 +40,7 @@ import static org.mockito.Mockito.*;
 @DirtiesContext
 class SubmissionFinalizedUnavailableDependenciesKafkaTest {
     private static final String TOPIC = "test.late-submission";
-    private static final int PORT = availablePort();
+    private static final int PORT = LateBrokerPort.availablePort();
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired KafkaListenerEndpointRegistry registry;
     @Autowired EnrollmentEventDeliveryRepository deliveries;
@@ -52,14 +51,6 @@ class SubmissionFinalizedUnavailableDependenciesKafkaTest {
     @DynamicPropertySource
     static void brokerAddress(DynamicPropertyRegistry properties) {
         properties.add("spring.kafka.bootstrap-servers", () -> "127.0.0.1:" + PORT);
-    }
-
-    private static int availablePort() {
-        try (var socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        } catch (java.io.IOException failure) {
-            throw new IllegalStateException("TEST_PORT_UNAVAILABLE", failure);
-        }
     }
 
     @Test void startsWithoutKafkaThenDeliversWhenKafkaAndTenantRecover() throws Exception {
