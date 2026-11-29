@@ -7,12 +7,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static org.mockito.Mockito.reset;
 
@@ -62,6 +64,28 @@ abstract class CourseDeliveryDatabaseTest {
     int attempts(CourseDeliveryTable table, UUID eventId, UUID recipient, String channel) {
         return jdbc.queryForObject("SELECT attempts FROM " + table.tableName()
                 + " WHERE event_id = ? AND recipient_user_id = ? AND channel = ?", Integer.class, eventId, recipient, channel);
+    }
+
+    /**
+     * Returns once another session is waiting for a row lock while running a statement on this table, so a test can
+     * tell a takeover that waits for the lock from one that has not reached the database yet. Fails after 10 s.
+     */
+    void awaitSessionBlockedOn(CourseDeliveryTable table) throws InterruptedException {
+        boolean postgres = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
+                "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
+        String waiting = postgres
+                ? "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                        + " AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND lower(query) LIKE ?"
+                : "SELECT count(*) FROM INFORMATION_SCHEMA.SESSIONS"
+                        + " WHERE BLOCKER_ID IS NOT NULL AND LOWER(EXECUTING_STATEMENT) LIKE ?";
+        String statementOnTable = "%" + table.tableName() + "%";
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            Long sessions = jdbc.queryForObject(waiting, Long.class, statementOnTable);
+            if (sessions != null && sessions > 0) return;
+            Thread.sleep(20);
+        }
+        throw new AssertionError("No session waited for a row lock on " + table.tableName() + " within 10 s");
     }
 
     /** Makes the current claim look abandoned, as if its consumer stopped more than one lease ago. */

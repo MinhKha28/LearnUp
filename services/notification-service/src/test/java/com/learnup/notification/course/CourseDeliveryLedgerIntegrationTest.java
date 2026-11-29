@@ -103,7 +103,8 @@ class CourseDeliveryLedgerIntegrationTest extends CourseDeliveryDatabaseTest {
 
     /**
      * The in-app transaction locks the row before writing. A consumer that sees the claim as abandoned
-     * must wait for that transaction, then find SENT instead of delivering a second notice.
+     * must wait for that transaction, then find SENT instead of delivering a second notice. The test
+     * checks that the takeover is waiting for the row lock, not merely that it has not finished yet.
      */
     @ParameterizedTest
     @EnumSource(CourseDeliveryTable.class)
@@ -130,10 +131,12 @@ class CourseDeliveryLedgerIntegrationTest extends CourseDeliveryDatabaseTest {
 
         CompletableFuture<Optional<CourseDeliveryLedger.Claim>> takeover =
                 CompletableFuture.supplyAsync(() -> ledger.claim(table, o));
-        Thread.sleep(500);
-        assertThat(takeover).isNotDone();
-
-        release.countDown();
+        try {
+            awaitSessionBlockedOn(table);
+            assertThat(takeover).isNotDone();
+        } finally {
+            release.countDown();
+        }
         delivering.get(10, TimeUnit.SECONDS);
         assertThat(takeover.get(10, TimeUnit.SECONDS)).isEmpty();
         assertThat(notices(o.recipientUserId())).isEqualTo(1);
