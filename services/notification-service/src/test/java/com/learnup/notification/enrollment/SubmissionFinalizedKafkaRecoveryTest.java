@@ -117,6 +117,10 @@ class SubmissionFinalizedKafkaRecoveryTest {
     private void stopListenerAndAssertCommittedOffsets() throws Exception {
         // Finish any in-flight starter invocation and cancel future invocations before stopping.
         var scheduler = taskScheduler.getScheduledThreadPoolExecutor();
+        // shutdown() stops all @Scheduled tasks in this application context.
+        // This is safe only because this test class uses @DirtiesContext.
+        // On a failing run the bounded waits below allow up to 20 + 20 + 10 + 10 s;
+        // the admin close and the embedded broker shutdown have no deadline, so teardown can take longer.
         scheduler.shutdown();
         assertThat(scheduler.awaitTermination(20, TimeUnit.SECONDS))
                 .as("scheduled starter has terminated before listener stop").isTrue();
