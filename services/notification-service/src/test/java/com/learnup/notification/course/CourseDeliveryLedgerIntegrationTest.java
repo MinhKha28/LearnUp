@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -13,11 +14,20 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CourseDeliveryLedgerIntegrationTest extends CourseDeliveryDatabaseTest {
+    /** How long a test waits for one of its own threads: the lock latch and each future. */
+    private static final Duration THREAD_TIMEOUT = Duration.ofSeconds(10);
+    /**
+     * How long the delivering thread holds its lock waiting for the release. It outlasts the lock wait, so a test that
+     * fails there still releases a live thread instead of one that already gave up.
+     */
+    private static final Duration RELEASE_TIMEOUT = LOCK_WAIT_TIMEOUT.plus(THREAD_TIMEOUT);
+
     @Autowired CourseDeliveryLedger ledger;
 
     private static CourseDeliveryLedger.Obligation obligation(String channel) {
@@ -104,11 +114,12 @@ class CourseDeliveryLedgerIntegrationTest extends CourseDeliveryDatabaseTest {
     /**
      * The in-app transaction locks the row before writing. A consumer that sees the claim as abandoned
      * must wait for that transaction, then find SENT instead of delivering a second notice. The test
-     * checks that the takeover is waiting for the row lock, not merely that it has not finished yet.
+     * checks that the takeover is blocked by the delivering transaction's own session, not merely that
+     * it has not finished yet.
      */
     @ParameterizedTest
     @EnumSource(CourseDeliveryTable.class)
-    void aTakeoverWaitsForTheDeliveringTransactionAndThenSeesSent(CourseDeliveryTable table) throws Exception {
+    void aTakeoverWaitsForTheDeliveringTransactionAndThenSeesSent(CourseDeliveryTable table) throws Throwable {
         var o = obligation("IN_APP");
         ledger.claim(table, o).orElseThrow();
         expireClaim(table, o.eventId(), o.recipientUserId(), "IN_APP");
@@ -120,33 +131,62 @@ class CourseDeliveryLedgerIntegrationTest extends CourseDeliveryDatabaseTest {
                 UUID.class, o.eventId(), o.recipientUserId());
         var slowOwner = new CourseDeliveryLedger.Claim(table, id, 1, claimedAt);
 
+        AtomicInteger ownerSession = new AtomicInteger();
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         CompletableFuture<Void> delivering = CompletableFuture.runAsync(() -> ledger.deliverInApp(slowOwner, () -> {
+            ownerSession.set(currentSession());
             locked.countDown();
             await(release);
             writeNotice(o);
         }));
-        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
-        CompletableFuture<Optional<CourseDeliveryLedger.Claim>> takeover =
-                CompletableFuture.supplyAsync(() -> ledger.claim(table, o));
+        CompletableFuture<Optional<CourseDeliveryLedger.Claim>> takeover = null;
+        Throwable primary = null;
         try {
-            awaitSessionBlockedOn(table);
+            assertThat(locked.await(THREAD_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+            takeover = CompletableFuture.supplyAsync(() -> ledger.claim(table, o));
+            awaitSessionBlockedBy(table, ownerSession.get());
             assertThat(takeover).isNotDone();
+        } catch (Throwable failure) {
+            primary = failure;
+            throw failure;
         } finally {
             release.countDown();
+            joinWithin(primary, delivering, takeover);
         }
-        delivering.get(10, TimeUnit.SECONDS);
-        assertThat(takeover.get(10, TimeUnit.SECONDS)).isEmpty();
+        delivering.get(THREAD_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        assertThat(takeover.get(THREAD_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isEmpty();
         assertThat(notices(o.recipientUserId())).isEqualTo(1);
         assertThat(status(table, o.eventId(), o.recipientUserId(), "IN_APP")).isEqualTo("SENT");
         assertThat(attempts(table, o.eventId(), o.recipientUserId(), "IN_APP")).isEqualTo(1);
     }
 
+    /**
+     * Waits for every started thread, so a failing test leaves none running or holding a lock. A failure here is
+     * attached to {@code primary} when the test already failed, and thrown otherwise.
+     */
+    private static void joinWithin(Throwable primary, CompletableFuture<?>... futures) throws Throwable {
+        Throwable joinFailure = null;
+        for (CompletableFuture<?> future : futures) {
+            if (future == null) continue;
+            try {
+                future.get(THREAD_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (Throwable failure) {
+                if (joinFailure == null) joinFailure = failure;
+                else joinFailure.addSuppressed(failure);
+            }
+        }
+        if (joinFailure == null) return;
+        if (primary != null) primary.addSuppressed(joinFailure);
+        else throw joinFailure;
+    }
+
     private static void await(CountDownLatch latch) {
         try {
-            if (!latch.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("TEST_RELEASE_TIMEOUT");
+            if (!latch.await(RELEASE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new IllegalStateException("TEST_RELEASE_TIMEOUT");
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);

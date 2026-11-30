@@ -13,8 +13,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import java.time.Duration;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 import static org.mockito.Mockito.reset;
 
@@ -66,26 +66,45 @@ abstract class CourseDeliveryDatabaseTest {
                 + " WHERE event_id = ? AND recipient_user_id = ? AND channel = ?", Integer.class, eventId, recipient, channel);
     }
 
-    /**
-     * Returns once another session is waiting for a row lock while running a statement on this table, so a test can
-     * tell a takeover that waits for the lock from one that has not reached the database yet. Fails after 10 s.
-     */
-    void awaitSessionBlockedOn(CourseDeliveryTable table) throws InterruptedException {
-        boolean postgres = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
+    /** How long a test waits for another session to block on a row lock. */
+    static final Duration LOCK_WAIT_TIMEOUT = Duration.ofSeconds(10);
+
+    private boolean postgres() {
+        return Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
                 "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
-        String waiting = postgres
+    }
+
+    /**
+     * The database session of the connection this thread uses now. Called inside a transaction, it identifies the
+     * session that holds that transaction's locks.
+     */
+    int currentSession() {
+        Integer session = jdbc.queryForObject(postgres() ? "SELECT pg_backend_pid()" : "SELECT SESSION_ID()",
+                Integer.class);
+        if (session == null) throw new IllegalStateException("TEST_SESSION_UNKNOWN");
+        return session;
+    }
+
+    /**
+     * Returns once a session is blocked by {@code ownerSession} while running a statement on this table, so a test can
+     * tell a takeover that waits for the owner's lock from one that has not reached the database yet, or from one
+     * blocked by an unrelated session. Fails after {@link #LOCK_WAIT_TIMEOUT}.
+     */
+    void awaitSessionBlockedBy(CourseDeliveryTable table, int ownerSession) throws InterruptedException {
+        String blocked = postgres()
                 ? "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                        + " AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND lower(query) LIKE ?"
+                        + " AND ? = ANY(pg_blocking_pids(pid)) AND lower(query) LIKE ?"
                 : "SELECT count(*) FROM INFORMATION_SCHEMA.SESSIONS"
-                        + " WHERE BLOCKER_ID IS NOT NULL AND LOWER(EXECUTING_STATEMENT) LIKE ?";
+                        + " WHERE BLOCKER_ID = ? AND LOWER(EXECUTING_STATEMENT) LIKE ?";
         String statementOnTable = "%" + table.tableName() + "%";
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        long deadline = System.nanoTime() + LOCK_WAIT_TIMEOUT.toNanos();
         while (System.nanoTime() < deadline) {
-            Long sessions = jdbc.queryForObject(waiting, Long.class, statementOnTable);
+            Long sessions = jdbc.queryForObject(blocked, Long.class, ownerSession, statementOnTable);
             if (sessions != null && sessions > 0) return;
             Thread.sleep(20);
         }
-        throw new AssertionError("No session waited for a row lock on " + table.tableName() + " within 10 s");
+        throw new AssertionError("No session was blocked by session " + ownerSession + " on "
+                + table.tableName() + " within " + LOCK_WAIT_TIMEOUT.toSeconds() + " s");
     }
 
     /** Makes the current claim look abandoned, as if its consumer stopped more than one lease ago. */
