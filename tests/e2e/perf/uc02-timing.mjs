@@ -17,6 +17,7 @@
  *   verified-pending    B: verified Pending registration, reopen link sent again
  *   pending-limit       D: Pending registration, per-email limit reached, nothing sent
  *   account-exists      A: email of an account, account-exists mail sent
+ *   account-deactivated A: email of a deactivated account, account-exists mail sent
  *   account-limit       A: email of an account, limit reached, nothing sent
  *
  * Decision rule agreed on #218: a minimum response time is needed when the median gap between any
@@ -25,7 +26,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { GATEWAY } from "../lib/config.mjs";
-import { sql } from "../lib/db.mjs";
+import { literal, sql } from "../lib/db.mjs";
 import { data, percentile, request } from "../lib/http.mjs";
 import { mailsTo, registrationOtp } from "../lib/mailbox.mjs";
 
@@ -99,6 +100,16 @@ async function paidAccount() {
   return email;
 }
 
+/**
+ * A deactivated account (case A). No API deactivates an Organizer, so the paid Organizer is
+ * deactivated directly in tenant_db; the branch reads only the account row, not who changed it.
+ */
+async function deactivatedAccount() {
+  const email = await paidAccount();
+  sql("tenant_db", `UPDATE users SET status = 'Deactivated' WHERE email = ${literal(email)} AND deleted_at IS NULL`);
+  return email;
+}
+
 /** Hands out emails, opening a new one once the current one has used up `uses` requests. */
 function pool(make, uses) {
   let current = null;
@@ -145,6 +156,7 @@ async function main() {
     "verified-pending": pool(verifiedPending, limit),
     "pending-limit": exhausted(verifiedPending, limit),
     "account-exists": pool(paidAccount, limit),
+    "account-deactivated": pool(deactivatedAccount, limit),
     "account-limit": exhausted(paidAccount, limit),
   };
   const samples = Object.fromEntries(Object.keys(branches).map((name) => [name, []]));
