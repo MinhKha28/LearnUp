@@ -11,8 +11,13 @@ const HOME_BY_ROLE: Record<UserRole, string> = {
   LEARNER: "/learner",
 };
 
-export const homePathForRole = (role?: string | null): string =>
-  (role && HOME_BY_ROLE[role as UserRole]) || "/";
+const isUserRole = (role?: string | null): role is UserRole =>
+  typeof role === "string" && Object.hasOwn(HOME_BY_ROLE, role);
+
+export const homePathForRole = (role?: string | null): string => {
+  if (!isUserRole(role)) return "/";
+  return HOME_BY_ROLE[role];
+};
 
 export const safeRedirect = (target: string | null): string | null =>
   target && target.startsWith("/") && !target.startsWith("//") ? target : null;
