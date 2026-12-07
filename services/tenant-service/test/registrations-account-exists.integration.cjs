@@ -158,6 +158,34 @@ test('UC02 with an email that already has an account, against PostgreSQL', async
       });
     }
   };
+  const registeredEmails = [];
+  const freshEmail = (tag) => {
+    const email = `uc02-${tag}-${randomUUID()}@branches.test`;
+    registeredEmails.push(email);
+    return email;
+  };
+  const organizerOf = (email) =>
+    prisma.user.findFirstOrThrow({ where: { email, deletedAt: null } });
+  const pendingRegistrationOf = async (email) => {
+    const organizer = await organizerOf(email);
+    return prisma.registration.findFirstOrThrow({
+      where: { organizerUserId: organizer.id, status: 'PendingPayment' },
+    });
+  };
+  const removeRegisteredFixtures = async () => {
+    const users = await prisma.user.findMany({
+      where: { email: { in: registeredEmails } },
+    });
+    const ids = users.map((user) => user.organizationId).filter(Boolean);
+    await prisma.outboxEvent.deleteMany({
+      where: { organizationId: { in: ids } },
+    });
+    await prisma.registration.deleteMany({
+      where: { organizationId: { in: ids } },
+    });
+    await prisma.user.deleteMany({ where: { organizationId: { in: ids } } });
+    await prisma.organization.deleteMany({ where: { id: { in: ids } } });
+  };
   const snapshot = async (user) => ({
     users: await prisma.user.count({ where: { email: user.email } }),
     organizations: await prisma.organization.count({
@@ -266,6 +294,51 @@ test('UC02 with an email that already has an account, against PostgreSQL', async
       },
     );
 
+    await t.test(
+      'every UC02 branch gives the same answer; only new and replaced registrations call identity (BR-12)',
+      async () => {
+        const fresh = freshEmail('new');
+
+        const unverified = freshEmail('unverified');
+        await register(unverified);
+
+        const verified = freshEmail('verified');
+        await register(verified);
+        await prisma.registration.update({
+          where: { id: (await pendingRegistrationOf(verified)).id },
+          data: { emailVerifiedAt: new Date() },
+        });
+
+        const pendingAtLimit = freshEmail('pending-limit');
+        await register(pendingAtLimit);
+        await seedCountedMails(
+          await organizerOf(pendingAtLimit),
+          limit,
+          60 * 60 * 1000,
+        );
+
+        const account = await seedAccount();
+        const deactivated = await seedAccount({ status: 'Deactivated' });
+        const accountAtLimit = await seedAccount();
+        await seedCountedMails(accountAtLimit, limit, 60 * 60 * 1000);
+
+        const branches = [
+          ['new email', fresh, true],
+          ['unverified Pending', unverified, true],
+          ['verified Pending', verified, false],
+          ['Pending at the limit', pendingAtLimit, false],
+          ['existing account', account.email, false],
+          ['deactivated account', deactivated.email, false],
+          ['account at the limit', accountAtLimit.email, false],
+        ];
+        for (const [label, email, callsIdentity] of branches) {
+          identityCalls.length = 0;
+          assert.deepEqual(await register(email), neutral(email), label);
+          assert.equal(identityCalls.includes(email), callsIdentity, label);
+        }
+      },
+    );
+
     await t.test('repeated requests stop at the limit', async () => {
       const user = await seedAccount();
       for (let i = 0; i < limit + 2; i += 1) {
@@ -275,6 +348,7 @@ test('UC02 with an email that already has an account, against PostgreSQL', async
       assert.equal(mails.length, limit);
     });
   } finally {
+    await removeRegisteredFixtures();
     await prisma.outboxEvent.deleteMany({
       where: { organizationId: { in: organizationIds } },
     });

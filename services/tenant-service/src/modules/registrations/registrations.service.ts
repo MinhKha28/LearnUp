@@ -707,10 +707,9 @@ export class RegistrationsService {
     });
   }
 
-  /** BR-12, BR-40: đếm theo email trong 24 giờ gần nhất, gọi trong khóa email để không vượt khi song song. */
   /**
-   * Không tạo đăng ký, không gọi identity. Thư tính vào giới hạn theo email trong 24 giờ (BR-40);
-   * đã chạm giới hạn thì không gửi, phản hồi vẫn trung tính.
+   * BR-12: email đã có tài khoản. Không tạo đăng ký, không gọi identity. Thư tính vào giới hạn theo email
+   * trong 24 giờ (BR-40); đã chạm giới hạn thì không gửi, phản hồi vẫn trung tính.
    */
   private async notifyExistingAccount(
     user: User,
@@ -739,6 +738,7 @@ export class RegistrationsService {
     });
   }
 
+  /** BR-12, BR-40: đếm theo email trong 24 giờ gần nhất, gọi trong khóa email để không vượt khi song song. */
   private async isWithinResendLimit(
     email: string,
     maxPer24h: number,
