@@ -1,5 +1,9 @@
 package com.learnup.notification.enrollment;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.learnup.notification.client.CourseDirectory;
 import com.learnup.notification.client.RecipientDirectory;
 import com.learnup.notification.entity.DeliveryChannel;
@@ -13,6 +17,7 @@ import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.RepeatedTest;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -274,6 +279,58 @@ class EnrollmentClaimFencingIntegrationTest {
         assertThat(stored.getStatus()).isEqualTo(DeliveryStatus.SENT);
         assertThat(stored.getAttempts()).isEqualTo(2);
     }
+    @Test
+    void emailClaimLostBeforeSendDoesNotInvokeEmailOrChangeTheNewOwner() {
+        EnrollmentEvent event = assigned();
+        EnrollmentEventDelivery workerA = ledger.open(event, event.learnerId(), DeliveryChannel.EMAIL, START);
+        assertThat(ledger.claim(workerA, START)).isTrue();
+        EnrollmentEventDelivery workerB = ledger.open(event, event.learnerId(), DeliveryChannel.EMAIL, AFTER_LEASE);
+        assertThat(workerA).isNotSameAs(workerB);
+        assertThat(workerA.getId()).isEqualTo(workerB.getId());
+        assertThat(ledger.claim(workerB, AFTER_LEASE)).isTrue();
+        assertThat(workerB.getAttempts()).isEqualTo(2);
+        assertThat(workerB.getClaimedAt()).isEqualTo(AFTER_LEASE);
+        when(clock.instant()).thenReturn(AFTER_LEASE.plusSeconds(1));
+
+        Throwable outcome = catchThrowable(() -> channels().sendEmail(workerA,
+                new com.learnup.notification.client.Recipient(event.learnerId(), "Fixture", "fixture@example.test", "Active"),
+                message()));
+
+        EnrollmentEventDelivery stored = deliveries.findById(workerB.getId()).orElseThrow();
+        SoftAssertions softly = new SoftAssertions();
+        softly.assertThat(outcome).isInstanceOf(DependencyUnavailableException.class).hasMessage("DELIVERY_CLAIM_LOST");
+        softly.assertThat(stored.getAttempts()).as("worker B attempt survives stale delivery").isEqualTo(workerB.getAttempts());
+        softly.assertThat(stored.getClaimedAt()).as("worker B claim time survives stale delivery").isEqualTo(workerB.getClaimedAt());
+        softly.assertThat(stored.getStatus()).as("worker B remains the processing owner").isEqualTo(DeliveryStatus.PROCESSING);
+        softly.assertAll();
+        verifyNoInteractions(emails);
+    }
+
+    @Test
+    void busyClaimLogsOnlyStoredEventIdAndChannel() {
+        EnrollmentEvent event = assigned();
+        EnrollmentEventDelivery row = ledger.open(event, event.learnerId(), DeliveryChannel.EMAIL, START);
+        assertThat(ledger.claim(row, START)).isTrue();
+        Logger logger = (Logger) LoggerFactory.getLogger(JpaDeliveryLedger.class);
+        ListAppender<ILoggingEvent> captured = new ListAppender<>();
+        captured.start();
+        logger.addAppender(captured);
+        try {
+            assertThatThrownBy(() -> ledger.claim(row, START.plusSeconds(60)))
+                    .isInstanceOf(DeliveryClaimBusyException.class);
+            assertThat(captured.list).singleElement().satisfies(entry -> {
+                assertThat(entry.getLevel()).isEqualTo(Level.INFO);
+                assertThat(entry.getFormattedMessage()).isEqualTo(
+                        "event=enrollment_delivery_claim_busy reason=DELIVERY_CLAIMED event_id="
+                                + event.eventId() + " channel=EMAIL");
+                assertThat(entry.getFormattedMessage()).doesNotContain("fixture@example.test");
+            });
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
+        }
+    }
+
     private ChannelDelivery channels() {
         return new ChannelDelivery(ledger, notificationService, emails, new TransactionTemplate(manager), clock);
     }

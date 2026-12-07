@@ -33,7 +33,11 @@ public interface DeliveryLedger {
      */
     boolean claim(EnrollmentEventDelivery delivery, Instant now);
 
-    /** Immutable ownership token; capture before changing any delivery state. */
+    /**
+     * Immutable fencing token: delivery id, attempts and claimedAt; capture before changing delivery state.
+     * Every claim increments attempts. claimedAt is truncated to microseconds to match PostgreSQL storage
+     * precision and avoid false ownership loss. Ownership requires PROCESSING and exact attempts/claimedAt equality.
+     */
     record Claim(UUID id, int attempts, Instant claimedAt) {
         static Claim of(EnrollmentEventDelivery row) {
             return new Claim(row.getId(), row.getAttempts(), row.getClaimedAt());
