@@ -1,4 +1,5 @@
 import type { UserRole } from "@/types/identity.types";
+import { lookupOwn } from "@/utils/lookup.own";
 import { clearVideoPositionSession } from "@/utils/video.position";
 
 export const ACCESS_TOKEN_KEY = "access_token";
@@ -11,13 +12,8 @@ const HOME_BY_ROLE: Record<UserRole, string> = {
   LEARNER: "/learner",
 };
 
-const isUserRole = (role?: string | null): role is UserRole =>
-  typeof role === "string" && Object.hasOwn(HOME_BY_ROLE, role);
-
-export const homePathForRole = (role?: string | null): string => {
-  if (!isUserRole(role)) return "/";
-  return HOME_BY_ROLE[role];
-};
+export const homePathForRole = (role?: string | null): string =>
+  lookupOwn(HOME_BY_ROLE, role, "/");
 
 export const safeRedirect = (target: string | null): string | null =>
   target && target.startsWith("/") && !target.startsWith("//") ? target : null;
@@ -52,9 +48,7 @@ export const isSignInReason = (code?: string | null): code is string =>
   typeof code === "string" && Object.hasOwn(SIGN_IN_MESSAGES, code);
 
 export const signInMessage = (code?: string | null): string =>
-  isSignInReason(code)
-    ? SIGN_IN_MESSAGES[code]
-    : "Hãy kiểm tra email và mật khẩu rồi thử lại.";
+  lookupOwn(SIGN_IN_MESSAGES, code, "Hãy kiểm tra email và mật khẩu rồi thử lại.");
 
 export const clearTokens = () => {
   clearVideoPositionSession();

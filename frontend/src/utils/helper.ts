@@ -5,6 +5,7 @@ import type {
   ISeatUsage,
   ISubscriptionPlan,
 } from "@/types/organization.types";
+import { lookupOwn } from "@/utils/lookup.own";
 
 export const FORMATE_DATE_DEFAULT = "YYYY-MM-DD";
 export const FORMATE_DATE_VN = "DD-MM-YYYY";
@@ -53,7 +54,7 @@ export const ROLE_LABELS: Record<string, string> = {
   Learner: "Học viên",
 };
 
-export const roleLabel = (role: string) => ROLE_LABELS[role] ?? role;
+export const roleLabel = (role: string) => lookupOwn(ROLE_LABELS, role, role);
 
 export const newRubricRow = (
   description = "",

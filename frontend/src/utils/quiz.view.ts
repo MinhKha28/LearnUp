@@ -7,6 +7,7 @@ import type {
   QuizLockReason,
   QuizQuestionType,
 } from "@/types/assessment.types";
+import { lookupOwn } from "@/utils/lookup.own";
 
 // BR-99: say why a Quiz cannot be edited instead of only showing a state.
 export const QUIZ_LOCK_REASON_TEXT: Record<QuizLockReason, string> = {
@@ -42,7 +43,7 @@ const QUESTION_TYPE_LABEL: Record<QuizQuestionType, string> = {
 };
 
 export const quizQuestionTypeLabel = (type: string): string =>
-  Object.hasOwn(QUESTION_TYPE_LABEL, type) ? QUESTION_TYPE_LABEL[type as QuizQuestionType] : "Không xác định";
+  lookupOwn(QUESTION_TYPE_LABEL, type, "Không xác định");
 
 /** BR-315: 0–100 scale with at most 2 decimals (72.5 → "72.5", 80 → "80"). */
 export const formatQuizScore = (score: number): string =>
@@ -72,8 +73,8 @@ export const quizAttemptLimitLabel = (
     : `Tạm khóa trong ${formatMinutes(lockoutHours * 60)} sau ${maxConsecutiveAttempts} lượt làm liên tiếp.`;
 
 /** The reasons of a blocked permission as sentences; empty when the change is allowed. */
-export const permissionReasonTexts = (permission: IQuizPermission): string[] =>
-  permission.allowed ? [] : permission.reasons.map((reason) => QUIZ_LOCK_REASON_TEXT[reason]);
+export const permissionReasonTexts = (permission: IQuizPermission): (string | undefined)[] =>
+  permission.allowed ? [] : permission.reasons.map((reason) => lookupOwn(QUIZ_LOCK_REASON_TEXT, reason, undefined));
 
 /** One action covering several changes (e.g. UC18.4) is open when any of them is; blocked, it gives every reason once. */
 export const combinePermissions = (permissions: IQuizPermission[]): IQuizPermission => {

@@ -1,4 +1,5 @@
 import type { IAuditLogFilter } from "@/types/audit.types";
+import { lookupOwn } from "@/utils/lookup.own";
 
 /**
  * The times of the product are Vietnam times (UTC+7, no daylight saving), and so is the day of the range filter: the screen shows Vietnam
@@ -74,12 +75,12 @@ export const isKnownAction = (code: string) => Object.hasOwn(ACTION_LABELS, code
 export const isKnownTargetType = (code: string) => Object.hasOwn(TARGET_LABELS, code);
 
 export const actionLabel = (code?: string | null) =>
-  code ? (isKnownAction(code) ? ACTION_LABELS[code] : "Không xác định") : "—";
+  code ? lookupOwn(ACTION_LABELS, code, "Không xác định") : "—";
 
 export const targetTypeLabel = (code: string | null) =>
-  code ? (isKnownTargetType(code) ? TARGET_LABELS[code] : "Không xác định") : "—";
+  code ? lookupOwn(TARGET_LABELS, code, "Không xác định") : "—";
 
-export const actorRoleLabel = (role: string | null) => (role ? (Object.hasOwn(ROLE_LABELS, role) ? ROLE_LABELS[role] : "Không xác định") : "Hệ thống");
+export const actorRoleLabel = (role: string | null) => (role ? lookupOwn(ROLE_LABELS, role, "Không xác định") : "Hệ thống");
 
 /** The first and the last characters of an id are enough to tell two people apart on a list; the full id is in the tooltip. */
 export const shortId = (id: string | null) => (id ? `…${id.slice(-8)}` : "—");

@@ -17,6 +17,7 @@ import { buildMyCourseRow, type MyCourseRow } from "@/utils/my.courses.view";
 import { parsePageParam, resolvePageRedirect } from "@/utils/page.param";
 import { canWithdrawEnrollment, resolveWithdrawalOutcome, WITHDRAWAL_CONFIRMATION, WITHDRAWAL_MESSAGES } from "@/utils/withdrawal.outcome";
 import { MyCourseFilters, statusOptions, typeOptions } from "./my.course.filters";
+import { lookupOwn } from "@/utils/lookup.own";
 import "./my.courses.scss";
 
 const MY_COURSES_ERROR_MESSAGES: Record<string, string> = {
@@ -219,7 +220,7 @@ const MyCoursesContent = ({
       <LearnerErrorState
         error={query.error}
         title="Không tải được danh sách khóa học"
-        message={MY_COURSES_ERROR_MESSAGES[query.error.code] ?? "Đã có lỗi xảy ra khi tải danh sách khóa học."}
+        message={lookupOwn(MY_COURSES_ERROR_MESSAGES, query.error.code, "Đã có lỗi xảy ra khi tải danh sách khóa học.")}
         onRetry={query.reload}
       />
     );

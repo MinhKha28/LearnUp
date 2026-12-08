@@ -1,6 +1,7 @@
 // UC29.1: the small rules of the Quiz screen, apart from the page so that they can be tested without a browser.
 
 import { learnerPlatformErrorText } from "./learner.api.errors";
+import { lookupOwn } from "@/utils/lookup.own";
 
 const MULTIPLE = "MultipleChoice";
 
@@ -87,6 +88,5 @@ export const quizErrorText = (
   code: string | undefined,
   fallback: string,
 ): string => {
-  if (code && Object.hasOwn(QUIZ_ERRORS, code)) return QUIZ_ERRORS[code];
-  return learnerPlatformErrorText(code) ?? fallback;
+  return lookupOwn(QUIZ_ERRORS, code, undefined) ?? learnerPlatformErrorText(code) ?? fallback;
 };

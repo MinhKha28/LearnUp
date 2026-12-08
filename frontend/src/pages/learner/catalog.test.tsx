@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { fetchCatalog, fetchCourseIntroduction } from "@/services/catalog.service";
 import { fetchEnrolledCourseLinks } from "@/services/learning.service";
+import { ApiError } from "@/types/api.types";
 import Catalog from "./catalog";
 import CourseOverview from "./course.overview";
 
@@ -133,4 +134,19 @@ it("uses the catalog grid and cover structure for 12 initial placeholders and th
   fireEvent.submit(screen.getByRole("search"));
   const next = screen.getByRole("status", { name: "Đang tải" });
   expect(within(next).getAllByRole("article", { hidden: true })).toHaveLength(1);
+});
+
+it.each(["constructor", "__proto__", "toString", "hasOwnProperty"])(
+  "shows the default load error when the server error code is the inherited name %s",
+  async (code) => {
+    catalog.mockRejectedValue(new ApiError(403, code, ""));
+    renderCatalog();
+    await screen.findByText("Đã có lỗi xảy ra khi tải danh mục khóa học.");
+  },
+);
+
+it("still shows the mapped message for a known server error code", async () => {
+  catalog.mockRejectedValue(new ApiError(403, "FORBIDDEN", ""));
+  renderCatalog();
+  await screen.findByText("Bạn không có quyền xem danh mục khóa học.");
 });
