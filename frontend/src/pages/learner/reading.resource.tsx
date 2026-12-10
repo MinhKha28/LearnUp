@@ -12,7 +12,8 @@ import {
   fetchReadingAccess,
 } from "@/services/learning.service";
 import type { LessonMaterial, ReadingCompletion } from "@/types/learning.types";
-import { ENROLLMENT_STATUS_LABELS } from "@/utils/learner.labels";
+import { ENROLLMENT_STATUS_LABELS, UNKNOWN_ENROLLMENT_STATUS } from "@/utils/learner.labels";
+import { lookupOwn } from "@/utils/lookup.own";
 import { VietnameseAlert } from "@/components/vietnamese.controls";
 import { LessonResourceCard } from "./lesson.resource.card";
 import "./reading.resource.scss";
@@ -90,7 +91,7 @@ export function ReadingResource({
           <Tag color={completed ? "success" : "default"}>
             Tài liệu: {completed ? "Đã hoàn thành" : "Chưa hoàn thành"}
           </Tag>
-          {status && <Tag>Khóa học: {ENROLLMENT_STATUS_LABELS[status].label}</Tag>}
+          {status && <Tag>Khóa học: {lookupOwn(ENROLLMENT_STATUS_LABELS, status, UNKNOWN_ENROLLMENT_STATUS).label}</Tag>}
         </Space>
         {accessError && <VietnameseAlert type="error" message={accessError} showIcon />}
         <Button loading={opening} onClick={() => void openReading()}>Mở tài liệu đọc</Button>

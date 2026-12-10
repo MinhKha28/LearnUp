@@ -1,5 +1,6 @@
 import type { IRenewalQuote } from "@/types/subscription.types";
 import { formatStorage } from "@/utils/helper";
+import { lookupOwn } from "@/utils/lookup.own";
 
 const LIMIT_LABELS: Record<string, string> = {
   learners: "Số học viên",
@@ -12,7 +13,7 @@ export const exceededLimitLines = (
   exceeded: IRenewalQuote["exceededLimits"],
 ): string[] =>
   exceeded.map(({ limit, used, newLimit }) => {
-    const label = LIMIT_LABELS[limit] ?? limit;
+    const label = lookupOwn(LIMIT_LABELS, limit, limit);
     return limit === "storageBytes"
       ? `${label}: đang dùng ${formatStorage(used)}, giới hạn mới ${formatStorage(newLimit)}`
       : `${label}: đang dùng ${used}, giới hạn mới ${newLimit}`;

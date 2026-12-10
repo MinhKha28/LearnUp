@@ -3,6 +3,7 @@ import type {
   IUpdateOrganizationReq,
 } from "@/types/organization.types";
 import { normalizeEmail, normalizeText } from "@/utils/helper";
+import { lookupOwn } from "@/utils/lookup.own";
 
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 export const LOGO_ACCEPT = "image/png,image/jpeg";
@@ -31,7 +32,7 @@ export const timezoneOptions = (
   available: string[] = Intl.supportedValuesOf("timeZone"),
 ): string[] => {
   const zones = new Set(
-    available.map((zone) => LEGACY_ZONE_NAMES[zone] ?? zone),
+    available.map((zone) => lookupOwn(LEGACY_ZONE_NAMES, zone, zone)),
   );
   zones.add("UTC");
   zones.add(current);

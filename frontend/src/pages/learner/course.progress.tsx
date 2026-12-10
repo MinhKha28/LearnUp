@@ -16,7 +16,8 @@ import { fetchLearnerAssessmentsAPI } from "@/services/assessment.service";
 import { isRetryableError } from "@/types/api.types";
 import type { EnrollmentProgress } from "@/types/learning.types";
 import { formatDateTimeVN } from "@/utils/helper";
-import { ENROLLMENT_STATUS_LABELS, ENROLLMENT_TYPE_LABELS } from "@/utils/learner.labels";
+import { ENROLLMENT_STATUS_LABELS, ENROLLMENT_TYPE_LABELS, UNKNOWN_ENROLLMENT_STATUS } from "@/utils/learner.labels";
+import { lookupOwn } from "@/utils/lookup.own";
 import { formatDueAt } from "@/utils/due.format";
 import { LEARNER_ROUTES } from "@/utils/learner.routes";
 import "./course.progress.scss";
@@ -52,7 +53,7 @@ const ProgressDetails = ({
   const assessmentName = (id: string, kind: string) =>
     names?.get(id) || (kind === "quiz" ? "Bài trắc nghiệm" : "Bài tập");
   const completed = enrollment.status === "Completed";
-  const statusLabel = ENROLLMENT_STATUS_LABELS[enrollment.status];
+  const statusLabel = lookupOwn(ENROLLMENT_STATUS_LABELS, enrollment.status, UNKNOWN_ENROLLMENT_STATUS);
   return (
     <>
       <header className="course-progress-heading">
@@ -74,7 +75,7 @@ const ProgressDetails = ({
         aria-label="Tình trạng hoàn thành"
       >
         <StatusTag tone={statusLabel.tone}>{statusLabel.label}</StatusTag>
-        <p>Loại phân công: {ENROLLMENT_TYPE_LABELS[enrollment.enrollmentType]}</p>
+        <p>Loại phân công: {lookupOwn(ENROLLMENT_TYPE_LABELS, enrollment.enrollmentType, undefined)}</p>
         {due && (
           <p>
             Hạn hoàn thành: {due.text}
@@ -209,7 +210,7 @@ const ProgressDetails = ({
                       {item.peerReview &&
                         item.peerReview.status !== "NotApplicable" && (
                           <p>
-                            Chấm chéo: {peerLabels[item.peerReview.status]} (
+                            Chấm chéo: {lookupOwn(peerLabels, item.peerReview.status, undefined)} (
                             {item.peerReview.completedCount}/
                             {item.peerReview.requiredCount})
                           </p>
