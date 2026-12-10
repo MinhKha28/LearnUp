@@ -51,7 +51,7 @@ test('UC02 serializes registrations of the same email with an advisory lock', as
     prisma,
     new RegistrationsRepository(prisma),
     {
-      get: () => undefined,
+      get: (key) => (key === 'REGISTRATION_MIN_RESPONSE_MS' ? '0' : undefined),
       getOrThrow: (key) =>
         ({
           EMAIL_OTP_SECRET: 'integration-otp-secret-0123456789abcdef',

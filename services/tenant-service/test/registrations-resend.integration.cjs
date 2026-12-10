@@ -62,7 +62,7 @@ test('UC03.1 resend registration email against PostgreSQL', async (t) => {
     prisma,
     repository,
     {
-      get: () => undefined,
+      get: (key) => (key === 'REGISTRATION_MIN_RESPONSE_MS' ? '0' : undefined),
       getOrThrow: (key) =>
         ({
           EMAIL_OTP_SECRET: 'resend-integration-otp-secret-0123456789',
