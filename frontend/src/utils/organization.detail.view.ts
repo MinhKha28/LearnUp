@@ -5,6 +5,7 @@ import type {
   IAdminUsageItem,
 } from "@/types/organization.types";
 import { formatFileSize, formatStorage } from "@/utils/helper";
+import { lookupOwn } from "@/utils/lookup.own";
 
 type Tone = "neutral" | "success" | "warning" | "error" | "info";
 const statusFallback = (value?: string | null): { label: string; tone: Tone } => ({
@@ -30,10 +31,10 @@ const subscriptionStatuses: Record<AdminSubscriptionStatus, { label: string; ton
 };
 
 export const organizationStatusViewVi = (status?: AdminOrganizationStatus | null) =>
-  status && Object.hasOwn(organizationStatuses, status) ? organizationStatuses[status] : statusFallback(status);
+  lookupOwn(organizationStatuses, status, statusFallback(status));
 
 export const subscriptionStatusViewVi = (status?: AdminSubscriptionStatus | null) =>
-  status && Object.hasOwn(subscriptionStatuses, status) ? subscriptionStatuses[status] : statusFallback(status);
+  lookupOwn(subscriptionStatuses, status, statusFallback(status));
 
 // UC44.1 - BR-50: Organizer Pending là Organizer đang chờ nhận lời mời (hoặc chờ thanh toán lúc đăng ký)
 export const organizerStatusView = (organizer: Organizer): { label: string; tone: Tone } => {

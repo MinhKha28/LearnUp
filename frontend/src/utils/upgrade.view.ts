@@ -1,5 +1,6 @@
 import type { IUpgradeOption } from "@/types/subscription.types";
 import { formatStorage, formatVnd } from "@/utils/helper";
+import { lookupOwn } from "@/utils/lookup.own";
 
 export const formatCount = (value: number) => value.toLocaleString("vi-VN");
 
@@ -33,7 +34,7 @@ export const upgradeFormulaLine = (
 
 export const blockedLimitLines = (blockedBy: IUpgradeOption["blockedBy"]) =>
   blockedBy.map(({ limit, newLimit, required }) => {
-    const label = LIMIT_LABELS[limit] ?? limit;
+    const label = lookupOwn(LIMIT_LABELS, limit, limit);
     return limit === "storageBytes"
       ? `${label}: ${formatStorage(newLimit)} thấp hơn mức cần ${formatStorage(required)}`
       : `${label}: ${formatCount(newLimit)} thấp hơn mức cần ${formatCount(required)}`;

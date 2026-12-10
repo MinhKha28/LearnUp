@@ -1,3 +1,5 @@
+import { lookupOwn } from "@/utils/lookup.own";
+
 /** Keep selected rows from earlier pages even if the table only supplies the current page. */
 export function retainAssignmentSelection<T extends { id: string }>(
   current: Record<string, T>,
@@ -11,7 +13,9 @@ export function retainAssignmentSelection<T extends { id: string }>(
   return Object.fromEntries(
     keys
       .map(String)
-      .filter((id) => available[id])
-      .map((id) => [id, available[id]]),
+      .flatMap((id) => {
+        const row = lookupOwn(available, id, undefined);
+        return row ? [[id, row] as const] : [];
+      }),
   );
 }
