@@ -123,5 +123,16 @@
   },
   "engines": {
     "node": ">=24.22.3 <25"
+  },
+  "allowScripts": {
+    "@confluentinc/kafka-javascript@1.11.0": true,
+    "@parcel/watcher@2.6.0": true,
+    "@prisma/engines@7.10.0": true,
+    "esbuild": true,
+    "prisma@7.10.0": true,
+    "file:../../libraries/ts-common": true,
+    "file:../../libraries/ts-storage": true,
+    "unrs-resolver@1.12.2": true,
+    "@scarf/scarf": false
   }
 }
