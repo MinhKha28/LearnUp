@@ -5,9 +5,9 @@ import {
   type EnrollmentStatus,
   type EnrollmentType,
   type StatusTone,
+  UNKNOWN_ENROLLMENT_STATUS,
 } from "@/utils/learner.labels";
-
-const UNKNOWN_STATUS = { label: "Không xác định", tone: "neutral" as StatusTone };
+import { lookupOwn } from "@/utils/lookup.own";
 
 export interface EnrollmentSummarySource {
   enrollmentType: EnrollmentType;
@@ -37,8 +37,8 @@ export const summarizeEnrollment = (
     title: source.course?.name ?? "Không tải được thông tin khóa học",
     courseName: source.course?.name ?? null,
     versionLabel: source.course ? `Phiên bản ${source.course.versionNumber}` : null,
-    typeLabel: ENROLLMENT_TYPE_LABELS[source.enrollmentType] ?? source.enrollmentType,
-    status: ENROLLMENT_STATUS_LABELS[source.status] ?? UNKNOWN_STATUS,
+    typeLabel: lookupOwn(ENROLLMENT_TYPE_LABELS, source.enrollmentType, source.enrollmentType),
+    status: lookupOwn(ENROLLMENT_STATUS_LABELS, source.status, UNKNOWN_ENROLLMENT_STATUS),
     due:
       source.enrollmentType === "Required" && source.dueAt !== null
         ? formatDueAt(source.dueAt, source.dueTimezone)

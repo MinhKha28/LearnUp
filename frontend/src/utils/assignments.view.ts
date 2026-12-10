@@ -6,6 +6,7 @@ import type {
   AssignmentDetail,
 } from "@/types/assignment.types";
 import { formatDueAt } from "@/utils/due.format";
+import { lookupOwn } from "@/utils/lookup.own";
 
 export const assignmentStatus: Record<
   AssignmentStatus,
@@ -138,7 +139,7 @@ const messages: Record<string, string> = {
   INTERNAL_ERROR: "Máy chủ gặp lỗi. Vui lòng thử lại.",
 };
 export const assignmentErrorMessage = (code: string) =>
-  messages[code] ?? "Đã có lỗi xảy ra. Vui lòng thử lại.";
+  lookupOwn(messages, code, "Đã có lỗi xảy ra. Vui lòng thử lại.");
 
 export const invalidAssignmentLearners = (
   details: Record<string, unknown>,

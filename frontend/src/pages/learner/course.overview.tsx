@@ -27,6 +27,7 @@ import {
 } from "@/utils/catalog.view";
 import { ENROLL_OUTCOME_MESSAGES, getEnrollOutcomeMessage, resolveEnrollOutcome } from "@/utils/enroll.outcome";
 import { LEARNER_ROUTES } from "@/utils/learner.routes";
+import { lookupOwn } from "@/utils/lookup.own";
 import "./course.overview.scss";
 
 type BlockedReason = "inGrace" | "forbidden" | "unavailable";
@@ -243,7 +244,7 @@ const CourseOverviewContent = ({ courseId, catalogPath }: { courseId: string; ca
       <LearnerErrorState
         error={intro.error}
         title="Không tải được giới thiệu khóa học"
-        message={INTRO_ERROR_MESSAGES[intro.error.code] ?? "Đã có lỗi xảy ra khi tải giới thiệu khóa học."}
+        message={lookupOwn(INTRO_ERROR_MESSAGES, intro.error.code, "Đã có lỗi xảy ra khi tải giới thiệu khóa học.")}
         onRetry={intro.reload}
       />
     );

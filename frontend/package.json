@@ -56,5 +56,10 @@
   },
   "engines": {
     "node": ">=24.22.3 <25"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.5.1": true,
+    "@swc/core@1.15.3": true,
+    "esbuild@0.21.5": true
   }
 }
