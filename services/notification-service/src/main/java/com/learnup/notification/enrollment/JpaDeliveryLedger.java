@@ -5,6 +5,8 @@ import com.learnup.notification.entity.DeliveryChannel;
 import com.learnup.notification.entity.DeliveryStatus;
 import com.learnup.notification.entity.EnrollmentEventDelivery;
 import com.learnup.notification.repository.EnrollmentEventDeliveryRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,6 +24,8 @@ import java.util.UUID;
  */
 @Component
 public class JpaDeliveryLedger implements DeliveryLedger {
+
+    private static final Logger log = LoggerFactory.getLogger(JpaDeliveryLedger.class);
 
     private final EnrollmentEventDeliveryRepository repository;
     private final EnrollmentEventsProperties properties;
@@ -64,6 +68,8 @@ public class JpaDeliveryLedger implements DeliveryLedger {
                 return false;
             }
             if (!stored.claimableAt(now, properties.getClaimLease())) {
+                log.info("event=enrollment_delivery_claim_busy reason=DELIVERY_CLAIMED event_id={} channel={}",
+                        stored.getEventId(), stored.getChannel());
                 throw new DeliveryClaimBusyException();
             }
             stored.claimed(now.truncatedTo(ChronoUnit.MICROS));
