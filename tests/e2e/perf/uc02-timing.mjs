@@ -21,7 +21,9 @@
  *   account-limit       A: email of an account, limit reached, nothing sent
  *
  * Decision rule agreed on #218: a minimum response time is needed when the median gap between any
- * two branches is larger than the p95 - p50 spread of the "new" branch.
+ * two branches is larger than the p95 - p50 spread of the "new" branch. With the minimum response time
+ * of #385 (REGISTRATION_MIN_RESPONSE_MS) every branch should answer at about that time, and the
+ * threshold must stay above the p99 of the slowest branch.
  * Creates registrations and accounts with run-prefixed emails in the cluster; it changes no setting.
  */
 import { randomBytes } from "node:crypto";
@@ -185,11 +187,13 @@ async function main() {
     name,
     p50: percentile(values, 50),
     p95: percentile(values, 95),
+    p99: percentile(values, 99),
     min: Math.min(...values),
     max: Math.max(...values),
   }));
-  console.log("\nbranch               p50 ms   p95 ms   min ms   max ms");
-  for (const s of stats) console.log(`${s.name.padEnd(19)} ${ms(s.p50)}  ${ms(s.p95)}  ${ms(s.min)}  ${ms(s.max)}`);
+  console.log("\nbranch               p50 ms   p95 ms   p99 ms   min ms   max ms");
+  for (const s of stats)
+    console.log(`${s.name.padEnd(19)} ${ms(s.p50)}  ${ms(s.p95)}  ${ms(s.p99)}  ${ms(s.min)}  ${ms(s.max)}`);
 
   const fresh = stats.find((s) => s.name === "new");
   const spread = fresh.p95 - fresh.p50;
@@ -203,6 +207,10 @@ async function main() {
     gap > spread
       ? `=> gap > spread: a minimum response time is needed (suggested: "new" p95 = ${fresh.p95.toFixed(0)} ms)`
       : "=> gap <= spread: no minimum response time needed",
+  );
+  const slowestTail = stats.reduce((a, b) => (a.p99 >= b.p99 ? a : b));
+  console.log(
+    `slowest p99: ${slowestTail.p99.toFixed(1)} ms (${slowestTail.name}); REGISTRATION_MIN_RESPONSE_MS must be above it`,
   );
 }
 
