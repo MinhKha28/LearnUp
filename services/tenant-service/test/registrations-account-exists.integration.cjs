@@ -54,7 +54,7 @@ test('UC02 with an email that already has an account, against PostgreSQL', async
     prisma,
     new RegistrationsRepository(prisma),
     {
-      get: () => undefined,
+      get: (key) => (key === 'REGISTRATION_MIN_RESPONSE_MS' ? '0' : undefined),
       getOrThrow: (key) =>
         ({
           EMAIL_OTP_SECRET: 'account-exists-integration-otp-secret-0123',

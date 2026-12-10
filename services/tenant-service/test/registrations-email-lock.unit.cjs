@@ -80,7 +80,7 @@ const createService = ({ locks = [true], identity } = {}) => {
     },
   };
   const config = {
-    get: () => undefined,
+    get: (key) => (key === 'REGISTRATION_MIN_RESPONSE_MS' ? '0' : undefined),
     getOrThrow: (key) =>
       ({
         EMAIL_OTP_SECRET: 'unit-test-otp-secret-0123456789abcdef',

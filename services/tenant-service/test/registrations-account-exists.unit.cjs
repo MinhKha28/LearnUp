@@ -76,6 +76,7 @@ const createService = ({ account = null, sentIn24h = 0 } = {}) => {
   const values = {
     EMAIL_OTP_SECRET: 'unit-test-otp-secret-0123456789abcdef',
     FRONTEND_URL: 'https://app.learnup.test',
+    REGISTRATION_MIN_RESPONSE_MS: '0',
   };
   const config = {
     get: (key) => values[key],

@@ -27,6 +27,13 @@ import {
 } from '../../common/constants/tenant.constants';
 import { generateOtp, hashOtp, isOtpMatch } from '../../common/utils/otp.util';
 import {
+  MIN_RESPONSE_ENV,
+  monotonicNowMs,
+  parseMinResponseMs,
+  sleepMs,
+  waitUntilElapsed,
+} from '../../common/utils/min-response.util';
+import {
   renderAccountExistsEmail,
   renderOrganizerActivatedEmail,
   renderReopenLinkEmail,
@@ -61,10 +68,25 @@ export class RegistrationsService {
     private readonly paymentGateway: MockPaymentGateway,
   ) {}
 
+  /** Đồng hồ và hàm chờ của phần đệm thời gian phản hồi; test thay bằng bản giả để không phải chờ thật. */
+  private now: () => number = monotonicNowMs;
+  private sleep: (ms: number) => Promise<void> = sleepMs;
+
+  /**
+   * BR-12: mọi phản hồi 202 của UC02 và UC03.1 chờ đủ ngưỡng tối thiểu tính từ lúc nhận request, để nhánh
+   * "email đã có tài khoản" không trả về nhanh hơn nhánh tạo mới. Gọi sau khi đã nhả khóa theo email, nên không
+   * giữ khóa lâu hơn. Lỗi 400 không đi qua đây vì không phụ thuộc email.
+   */
+  private async padNeutralResponse(startedAtMs: number): Promise<void> {
+    const minMs = parseMinResponseMs(this.config.get(MIN_RESPONSE_ENV));
+    await waitUntilElapsed(startedAtMs, minMs, this.now, this.sleep);
+  }
+
   // ===========================================================================
   // UC02 - Đăng ký Organization (BR-4, BR-5, BR-6, BR-276, BR-337)
   // ===========================================================================
   async create(dto: CreateRegistrationDto): Promise<ICreateRegistrationResult> {
+    const startedAtMs = this.now();
     const settings = await this.settingsService.get();
     // Phản hồi trung tính, dùng cho mọi trường hợp (BR-276).
     const result: ICreateRegistrationResult = {
@@ -73,9 +95,13 @@ export class RegistrationsService {
       message:
         'Nếu thông tin hợp lệ, mã xác thực đã được gửi tới email của bạn.',
     };
-    return this.withRegistrationEmailLock(dto.organizer.email, result, () =>
-      this.createLocked(dto, settings, result),
+    const response = await this.withRegistrationEmailLock(
+      dto.organizer.email,
+      result,
+      () => this.createLocked(dto, settings, result),
     );
+    await this.padNeutralResponse(startedAtMs);
+    return response;
   }
 
   /**
@@ -296,6 +322,7 @@ export class RegistrationsService {
   async resendEmail(
     dto: ResendRegistrationEmailDto,
   ): Promise<ICreateRegistrationResult> {
+    const startedAtMs = this.now();
     const settings = await this.settingsService.get();
     const result: ICreateRegistrationResult = {
       email: dto.email,
@@ -303,28 +330,33 @@ export class RegistrationsService {
       message:
         'Nếu email gắn với một đăng ký đang chờ thanh toán, thư đăng ký mới đã được gửi.',
     };
-    return this.withRegistrationEmailLock(dto.email, result, async () => {
-      const user = await this.registrationsRepository.findActiveUserByEmail(
-        dto.email,
-      );
-      if (!user) return result;
-      const pending = await this.registrationsRepository.findPendingByOrganizer(
-        user.id,
-      );
-      if (!pending) return result;
-      if (pending.expiresAt.getTime() <= Date.now()) {
-        await this.expireRegistration(pending);
-        return result;
-      }
-      const withinLimit = await this.isWithinResendLimit(
-        dto.email,
-        settings.maxLinkResendsPer24h,
-      );
-      if (!withinLimit) return result;
+    const response = await this.withRegistrationEmailLock(
+      dto.email,
+      result,
+      async () => {
+        const user = await this.registrationsRepository.findActiveUserByEmail(
+          dto.email,
+        );
+        if (!user) return result;
+        const pending =
+          await this.registrationsRepository.findPendingByOrganizer(user.id);
+        if (!pending) return result;
+        if (pending.expiresAt.getTime() <= Date.now()) {
+          await this.expireRegistration(pending);
+          return result;
+        }
+        const withinLimit = await this.isWithinResendLimit(
+          dto.email,
+          settings.maxLinkResendsPer24h,
+        );
+        if (!withinLimit) return result;
 
-      await this.resendToPending(pending, settings.emailOtpTtlMinutes);
-      return result;
-    });
+        await this.resendToPending(pending, settings.emailOtpTtlMinutes);
+        return result;
+      },
+    );
+    await this.padNeutralResponse(startedAtMs);
+    return response;
   }
 
   /**
