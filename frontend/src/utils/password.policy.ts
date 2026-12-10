@@ -1,3 +1,5 @@
+import { lookupOwn } from "@/utils/lookup.own";
+
 /**
  * Client-side checks for a password that LearnUP will store. Identity stores the trimmed value and
  * BCrypt only reads its first 72 bytes, so both limits are measured on the trimmed UTF-8 bytes.
@@ -41,7 +43,7 @@ const LEGACY_CHANGE_PASSWORD_MESSAGES: Record<string, string> = {
 };
 
 const lookup = (messages: Record<string, string>, key?: string): string | undefined =>
-  key !== undefined && Object.hasOwn(messages, key) ? messages[key] : undefined;
+  lookupOwn(messages, key, undefined);
 
 /**
  * UC08: maps an Identity error envelope to the message shown on the change-password pages.

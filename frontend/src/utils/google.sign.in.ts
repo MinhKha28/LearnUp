@@ -1,4 +1,5 @@
 import { signInMessage } from "@/utils/auth";
+import { lookupOwn } from "@/utils/lookup.own";
 
 // UC05.1 error codes returned by Identity (POST /api/v1/auth/google).
 const GOOGLE_MESSAGES: Record<string, string> = {
@@ -14,6 +15,4 @@ export const GOOGLE_UNAVAILABLE_MESSAGE = GOOGLE_MESSAGES.GOOGLE_SIGN_IN_UNAVAIL
 
 /** Google-specific codes first; account/Organization/Subscription denials reuse the UC05 wording. */
 export const googleSignInMessage = (code?: string | null): string =>
-  typeof code === "string" && Object.hasOwn(GOOGLE_MESSAGES, code)
-    ? GOOGLE_MESSAGES[code]
-    : signInMessage(code);
+  lookupOwn(GOOGLE_MESSAGES, code, null) ?? signInMessage(code);

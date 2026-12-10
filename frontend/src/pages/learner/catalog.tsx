@@ -13,6 +13,7 @@ import { fetchEnrolledCourseLinks } from "@/services/learning.service";
 import type { CatalogCourse } from "@/types/catalog.types";
 import { buildEnrolledMap, formatCompletionDays, formatEstimatedDuration } from "@/utils/catalog.view";
 import { LEARNER_ROUTES } from "@/utils/learner.routes";
+import { lookupOwn } from "@/utils/lookup.own";
 import { parsePageParam, resolvePageRedirect } from "@/utils/page.param";
 import "./catalog.scss";
 
@@ -117,7 +118,7 @@ const CatalogContent = ({ page, keyword }: { page: number; keyword: string }) =>
       <LearnerErrorState
         error={catalog.error}
         title="Không tải được danh mục khóa học"
-        message={CATALOG_ERROR_MESSAGES[catalog.error.code] ?? "Đã có lỗi xảy ra khi tải danh mục khóa học."}
+        message={lookupOwn(CATALOG_ERROR_MESSAGES, catalog.error.code, "Đã có lỗi xảy ra khi tải danh mục khóa học.")}
         onRetry={catalog.reload}
       />
     );

@@ -1,5 +1,6 @@
 import { formatNumberVN } from "@/utils/number.format";
 import { formatDateTimeVN } from "@/utils/helper";
+import { lookupOwn } from "@/utils/lookup.own";
 import type { ISubmissionPerson } from "@/types/submission.types";
 
 export type LabelTone = "neutral" | "success" | "warning" | "error" | "info";
@@ -33,19 +34,17 @@ const REVIEW_STATUS: Record<string, { label: string; tone: LabelTone }> = {
 const unknownStatus = { label: "Trạng thái không xác định", tone: "neutral" as const };
 
 export const reviewStatusView = (status: string) =>
-  Object.hasOwn(REVIEW_STATUS, status) ? REVIEW_STATUS[status] : unknownStatus;
+  lookupOwn(REVIEW_STATUS, status, unknownStatus);
 
 export const reviewerRoleLabel = (role: string) =>
   role === "Instructor" ? "Giảng viên" : role === "Learner" ? "Học viên" : role;
 
 export const gradingStatusView = (status: string) =>
-  Object.hasOwn(GRADING_STATUS, status) ? GRADING_STATUS[status] : unknownStatus;
+  lookupOwn(GRADING_STATUS, status, unknownStatus);
 
 export const interventionLabel = (reason: string | null) => {
   if (reason === null) return null;
-  return Object.hasOwn(INTERVENTION_REASON, reason)
-    ? INTERVENTION_REASON[reason]
-    : "Cần giảng viên xử lý";
+  return lookupOwn(INTERVENTION_REASON, reason, "Cần giảng viên xử lý");
 };
 
 export const personName = (person: ISubmissionPerson) =>

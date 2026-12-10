@@ -30,6 +30,9 @@ export const ENROLLMENT_STATUS_LABELS: Record<EnrollmentStatus, { label: string;
   Withdrawn: { label: "Đã rút", tone: "neutral" },
 };
 
+/** Trạng thái Enrollment mà frontend chưa biết: hiện "Không xác định" thay vì giá trị thô. */
+export const UNKNOWN_ENROLLMENT_STATUS: { label: string; tone: StatusTone } = { label: "Không xác định", tone: "neutral" };
+
 export const MATERIAL_TYPE_LABELS: Record<MaterialType, string> = {
   Video: "Video",
   Reading: "Tài liệu đọc",

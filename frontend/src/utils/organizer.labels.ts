@@ -1,5 +1,6 @@
 import { courseStatusLabel } from "@/utils/course.status.labels";
 import { ENROLLMENT_TYPE_LABELS, MATERIAL_TYPE_LABELS } from "@/utils/learner.labels";
+import { lookupOwn } from "@/utils/lookup.own";
 
 // Nhãn tiếng Việt cho các giá trị trạng thái/loại do API trả về (chỉ để hiển thị, không đổi giá trị gửi lên API).
 // Giá trị rỗng hiện "—"; giá trị lạ hiện "Không xác định", không bao giờ lộ giá trị tiếng Anh thô.
@@ -7,7 +8,7 @@ export const UNKNOWN_LABEL = "Không xác định";
 
 const labelOf = (map: Record<string, string>, value: string | null | undefined) => {
   if (!value) return "—";
-  return Object.prototype.hasOwnProperty.call(map, value) ? map[value] : UNKNOWN_LABEL;
+  return lookupOwn(map, value, UNKNOWN_LABEL);
 };
 
 const COURSE_TYPE: Record<string, string> = { Public: "Công khai", Private: "Riêng tư" };

@@ -2,6 +2,7 @@ import { isRetryableError, type ApiError } from "@/types/api.types";
 import type { CurriculumData, LessonMaterial } from "@/types/learning.types";
 import { summarizeEnrollment, type EnrollmentSummary } from "@/utils/enrollment.summary";
 import { formatDuration, MATERIAL_TYPE_LABELS, type StatusTone } from "@/utils/learner.labels";
+import { lookupOwn } from "@/utils/lookup.own";
 
 export type CompletionMark = { label: string; tone: StatusTone } | null;
 
@@ -28,7 +29,7 @@ export interface MaterialRow {
 export const buildMaterialRow = (material: LessonMaterial): MaterialRow => ({
   key: material.materialId,
   title: material.title,
-  typeLabel: MATERIAL_TYPE_LABELS[material.materialType] ?? material.materialType,
+  typeLabel: lookupOwn(MATERIAL_TYPE_LABELS, material.materialType, material.materialType),
   isRequired: material.isRequired,
   duration:
     material.materialType === "Video" && material.durationSeconds !== null
