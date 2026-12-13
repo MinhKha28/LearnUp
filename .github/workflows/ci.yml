@@ -330,10 +330,21 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: maven
-          cache-dependency-path: |
-            ${{ matrix.dir }}/pom.xml
-            libraries/java-common/pom.xml
+
+      # Match setup-java's absolute path because cache versions include the path string.
+      - name: Resolve Maven repository
+        id: maven
+        run: echo "repository=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.maven.outputs.repository }}
+          key: maven-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles(format('{0}/pom.xml', matrix.dir), 'libraries/java-common/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-${{ matrix.name }}-
+            maven-${{ runner.os }}-
+            setup-java-Linux-x64-maven-
 
       - name: Install java-common
         if: matrix.needs_common
