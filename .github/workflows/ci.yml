@@ -37,6 +37,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check executable bits
+        run: python3 scripts/check-executable-bits.py
+
       - name: Detect changed packages
         id: detect
         env:
