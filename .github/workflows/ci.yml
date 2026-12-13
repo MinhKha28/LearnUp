@@ -330,10 +330,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: maven
-          cache-dependency-path: |
-            ${{ matrix.dir }}/pom.xml
-            libraries/java-common/pom.xml
+
+      - name: Cache Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles(format('{0}/pom.xml', matrix.dir), 'libraries/java-common/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-${{ matrix.name }}-
+            maven-${{ runner.os }}-
+            setup-java-Linux-x64-maven-
 
       - name: Install java-common
         if: matrix.needs_common
