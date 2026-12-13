@@ -331,10 +331,15 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # Match setup-java's absolute path because cache versions include the path string.
+      - name: Resolve Maven repository
+        id: maven
+        run: echo "repository=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
+
       - name: Cache Maven repository
         uses: actions/cache@v6
         with:
-          path: ~/.m2/repository
+          path: ${{ steps.maven.outputs.repository }}
           key: maven-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles(format('{0}/pom.xml', matrix.dir), 'libraries/java-common/pom.xml') }}
           restore-keys: |
             maven-${{ runner.os }}-${{ matrix.name }}-
